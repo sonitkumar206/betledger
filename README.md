@@ -1,1 +1,20 @@
-# betledger
+# Bet Ledger
+
+Multi-bookmaker bet tracker: KPIs, P&L by period/bookmaker, historic monthly totals,
+slip import queue, and Excel/PDF export. React + Vite + Tailwind + shadcn/ui frontend
+talking directly to Supabase (no custom server).
+
+## Run
+    npm install
+    npm run dev      # local dev server
+    npm run build    # static site in dist/public
+    npm run check    # type-check
+
+## Deploy
+- Static host: publish `dist/public`.
+- Vercel: `vercel.json` serves `dist/public`; `api/auth.ts` is an optional password gate for
+  *.vercel.app hosts — set the `SITE_PASSWORD` environment variable in Vercel.
+
+## Data
+Supabase tables: `bets`, `monthly_baselines`, `bet_imports`. The Supabase URL and anon key are
+in `client/src/lib/supabase-client.ts` (the anon key is public by design; access is governed by RLS).
