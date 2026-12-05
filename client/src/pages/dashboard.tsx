@@ -55,6 +55,8 @@ import { Logo } from "@/components/logo"; // header logo
 import { KpiCard } from "@/components/kpi-card"; // KPI tiles
 import { BetFormDialog } from "@/components/bet-form-dialog"; // add/edit/clone bet
 import { BaselineManager } from "@/components/baseline-manager"; // historic monthly totals
+import { BulkAddDialog } from "@/components/bulk-add-dialog"; // paste many bets at once
+import { Checkbox } from "@/components/ui/checkbox"; // "multiple bets" toggle
 import { apiRequest } from "@/lib/queryClient"; // Supabase-routed request helper
 import { uploadBetImport, getPendingImportCount } from "@/lib/api"; // slip import functions
 import { useToast } from "@/hooks/use-toast"; // notifications
@@ -126,6 +128,8 @@ export default function Dashboard() {
   const [importOpen, setImportOpen] = useState(false); // import dialog open
   const [importBookmaker, setImportBookmaker] = useState<string>(DEFAULT_BOOKMAKERS[1]); // slip's bookmaker
   const [importText, setImportText] = useState(""); // typed slip details
+  const [importMultiple, setImportMultiple] = useState(false); // submission contains several bets
+  const [bulkOpen, setBulkOpen] = useState(false); // bulk-add dialog open
   const [dateFrom, setDateFrom] = useState(""); // date-range filter start
   const [dateTo, setDateTo] = useState(""); // date-range filter end
   const [downloadOpen, setDownloadOpen] = useState(false); // download dialog open
@@ -176,11 +180,17 @@ export default function Dashboard() {
   // Uploads a slip image and/or typed text to the bet_imports queue.
   const importMutation = useMutation({
     mutationFn: async (opts: { file?: File; text?: string }) =>
-      uploadBetImport({ ...opts, bookmaker: importBookmaker }),
+      uploadBetImport({
+        ...opts,
+        bookmaker: importBookmaker,
+        // Flag multi-bet submissions so every bet in the image/text gets processed.
+        text: importMultiple ? `[MULTIPLE BETS] ${opts.text ?? ""}`.trim() : opts.text,
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/bet-imports/pending-count"] }); // refresh badge
       setImportOpen(false); // close the dialog
       setImportText(""); // clear the text area
+      setImportMultiple(false); // reset the checkbox
       toast({ title: `${importBookmaker} slip queued`, description: "It will be added to the ledger when you ask Perplexity to process your slips." });
     },
     onError: (err: Error) => {
@@ -282,6 +292,11 @@ export default function Dashboard() {
               <span className="hidden sm:inline">
                 Import slip{pendingImports ? ` (${pendingImports})` : ""}
               </span>
+            </Button>
+            {/* Bulk add from pasted text. */}
+            <Button variant="outline" size="sm" onClick={() => setBulkOpen(true)} data-testid="button-bulk-add">
+              <Plus className="h-3.5 w-3.5 sm:mr-1.5" />
+              <span className="hidden sm:inline">Bulk add</span>
             </Button>
             {/* Open the add-bet form with nothing pre-filled. */}
             <Button
@@ -841,6 +856,7 @@ export default function Dashboard() {
         bet={editingBet}
         cloneFrom={cloneBet}
       />
+      <BulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       {/* Historical monthly totals dialog. */}
       <BaselineManager open={baselineOpen} onOpenChange={setBaselineOpen} baselines={allBaselines} />
 
@@ -882,6 +898,17 @@ export default function Dashboard() {
               data-testid="input-import-text"
             />
           </div>
+          {/* Multiple-bets flag: tells the processor the image/text holds more than one bet. */}
+          <label className="flex items-start gap-2 text-sm cursor-pointer select-none" data-testid="container-import-multiple">
+            <Checkbox
+              checked={importMultiple}
+              onCheckedChange={(v) => setImportMultiple(v === true)}
+              className="mt-0.5"
+              data-testid="checkbox-import-multiple"
+              aria-label="This submission contains multiple bets"
+            />
+            <span>This submission contains multiple bets</span>
+          </label>
           <DialogFooter className="flex-col gap-2 sm:flex-col">
             {/* Image path — opens the OS file picker; typed text rides along. */}
             <Button
