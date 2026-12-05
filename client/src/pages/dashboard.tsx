@@ -56,6 +56,7 @@ import { KpiCard } from "@/components/kpi-card"; // KPI tiles
 import { BetFormDialog } from "@/components/bet-form-dialog"; // add/edit/clone bet
 import { BaselineManager } from "@/components/baseline-manager"; // historic monthly totals
 import { BulkAddDialog } from "@/components/bulk-add-dialog"; // paste many bets at once
+import { ProcessQueueDialog } from "@/components/process-queue-dialog"; // process queued slips in-app
 import { Checkbox } from "@/components/ui/checkbox"; // "multiple bets" toggle
 import { apiRequest } from "@/lib/queryClient"; // Supabase-routed request helper
 import { uploadBetImport, getPendingImportCount } from "@/lib/api"; // slip import functions
@@ -130,6 +131,7 @@ export default function Dashboard() {
   const [importText, setImportText] = useState(""); // typed slip details
   const [importMultiple, setImportMultiple] = useState(false); // submission contains several bets
   const [bulkOpen, setBulkOpen] = useState(false); // bulk-add dialog open
+  const [queueOpen, setQueueOpen] = useState(false); // process-queue dialog open
   const [dateFrom, setDateFrom] = useState(""); // date-range filter start
   const [dateTo, setDateTo] = useState(""); // date-range filter end
   const [downloadOpen, setDownloadOpen] = useState(false); // download dialog open
@@ -293,6 +295,12 @@ export default function Dashboard() {
                 Import slip{pendingImports ? ` (${pendingImports})` : ""}
               </span>
             </Button>
+            {/* Process queued slips in the browser (no Computer needed). */}
+            {pendingImports ? (
+              <Button variant="default" size="sm" onClick={() => setQueueOpen(true)} data-testid="button-process-queue">
+                Process queue ({pendingImports})
+              </Button>
+            ) : null}
             {/* Bulk add from pasted text. */}
             <Button variant="outline" size="sm" onClick={() => setBulkOpen(true)} data-testid="button-bulk-add">
               <Plus className="h-3.5 w-3.5 sm:mr-1.5" />
@@ -857,6 +865,7 @@ export default function Dashboard() {
         cloneFrom={cloneBet}
       />
       <BulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} />
+      <ProcessQueueDialog open={queueOpen} onOpenChange={setQueueOpen} />
       {/* Historical monthly totals dialog. */}
       <BaselineManager open={baselineOpen} onOpenChange={setBaselineOpen} baselines={allBaselines} />
 

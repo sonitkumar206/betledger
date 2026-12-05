@@ -162,7 +162,7 @@ export async function deleteMonthlyBaseline(month: string): Promise<void> {
 // ── Bet-slip image imports ──
 // Uploads a bet-slip screenshot to the 'bet-imports' storage bucket and records
 // a pending row in 'bet_imports'. The slip is later read and entered into the
-// ledger (bookmaker, legs, odds, stake) when processed in a Computer session.
+// ledger (bookmaker, legs, odds, stake) when processed in the app (Process queue) or a Computer session.
 
 // Shape of one import queue row.
 export interface BetImport {
@@ -222,4 +222,40 @@ export async function getPendingImportCount(): Promise<number> {
     .eq("status", "pending"); // only unprocessed slips
   if (error) throw error;
   return count ?? 0;
+}
+
+// ── Import queue processing (runs in the browser, no paid API) ──
+
+// Fetches every slip still waiting to be processed, oldest first.
+export async function listPendingImports(): Promise<BetImport[]> {
+  const { data, error } = await supabase
+    .from("bet_imports")
+    .select("*") // all columns
+    .eq("status", "pending") // only unprocessed slips
+    .order("created_at", { ascending: true }); // oldest first
+  if (error) throw error;
+  // Map each row to the BetImport shape.
+  return (data ?? []).map((d) => ({
+    id: d.id,
+    createdAt: d.created_at,
+    imagePath: d.image_path,
+    status: d.status,
+    note: d.note,
+    bookmaker: d.bookmaker,
+    textContent: d.text_content,
+  }));
+}
+
+// Public URL of a queued slip image (bucket is public).
+export function importImageUrl(path: string): string {
+  return supabase.storage.from("bet-imports").getPublicUrl(path).data.publicUrl;
+}
+
+// Marks a queued slip as processed with a short outcome note.
+export async function markImportProcessed(id: number, note: string): Promise<void> {
+  const { error } = await supabase
+    .from("bet_imports")
+    .update({ status: "processed", note }) // flip status + record outcome
+    .eq("id", id);
+  if (error) throw error;
 }
