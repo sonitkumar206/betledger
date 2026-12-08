@@ -30,6 +30,7 @@ function rowToBet(row: any): Bet {
     stake: row.stake, // wagered amount
     fundingType: row.funding_type, // Cash / Bonus Bet / Matched
     totalOdds: row.total_odds, // combined decimal odds
+    closingOdds: row.closing_odds ?? null, // odds at kick-off (CLV tracking)
     status: row.status, // Pending / Won / Lost / Void / Cashed Out
     cashOutAmount: row.cash_out_amount, // payout if cashed out
     notes: row.notes, // free-text notes
@@ -60,6 +61,7 @@ function betToRow(bet: Partial<InsertBet>): Record<string, unknown> {
   if (bet.stake !== undefined) row.stake = bet.stake;
   if (bet.fundingType !== undefined) row.funding_type = bet.fundingType;
   if (bet.totalOdds !== undefined) row.total_odds = bet.totalOdds;
+  if (bet.closingOdds !== undefined) row.closing_odds = bet.closingOdds;
   if (bet.status !== undefined) row.status = bet.status;
   if (bet.cashOutAmount !== undefined) row.cash_out_amount = bet.cashOutAmount;
   if (bet.notes !== undefined) row.notes = bet.notes;
@@ -257,5 +259,43 @@ export async function markImportProcessed(id: number, note: string): Promise<voi
     .from("bet_imports")
     .update({ status: "processed", note }) // flip status + record outcome
     .eq("id", id);
+  if (error) throw error;
+}
+
+// ── Bonus bet tracker ──
+
+// One bonus bet / free bet credit you hold (or held) with a bookmaker.
+export interface BonusBet {
+  id: number; // database id
+  bookmaker: string; // which bookmaker issued it
+  amount: number; // face value in dollars
+  expiresOn: string | null; // ISO date it expires, if known
+  status: string; // "unused" | "used"
+  note: string | null; // where it came from
+}
+
+// Lists all bonus bets, soonest expiry first.
+export async function listBonusBets(): Promise<BonusBet[]> {
+  const { data, error } = await supabase.from("bonus_bets").select("*").order("expires_on", { ascending: true, nullsFirst: false });
+  if (error) throw error;
+  // Map snake_case rows to the BonusBet shape.
+  return (data ?? []).map((d) => ({ id: d.id, bookmaker: d.bookmaker, amount: d.amount, expiresOn: d.expires_on, status: d.status, note: d.note }));
+}
+
+// Adds a new unused bonus bet.
+export async function addBonusBet(b: { bookmaker: string; amount: number; expiresOn: string | null; note: string | null }): Promise<void> {
+  const { error } = await supabase.from("bonus_bets").insert({ bookmaker: b.bookmaker, amount: b.amount, expires_on: b.expiresOn, note: b.note });
+  if (error) throw error;
+}
+
+// Marks a bonus bet used (or unused again).
+export async function setBonusBetStatus(id: number, status: "used" | "unused"): Promise<void> {
+  const { error } = await supabase.from("bonus_bets").update({ status }).eq("id", id);
+  if (error) throw error;
+}
+
+// Removes a bonus bet entry the user added.
+export async function deleteBonusBet(id: number): Promise<void> {
+  const { error } = await supabase.from("bonus_bets").delete().eq("id", id);
   if (error) throw error;
 }

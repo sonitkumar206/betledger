@@ -12,7 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DEFAULT_BOOKMAKERS } from "@shared/schema"; // bookmaker list
 import { createBet } from "@/lib/api"; // saves one bet to Supabase
 import { parseBulkBets } from "@/lib/bulk-parse"; // text -> bets
-import { formatCurrency } from "@/lib/bet-utils"; // money formatting
+import { EditablePreview } from "@/components/editable-preview"; // editable parsed list
+import type { Bet, InsertBet } from "@shared/schema"; // bet types
+import { useQuery } from "@tanstack/react-query"; // existing bets for duplicate checks
 import { useToast } from "@/hooks/use-toast"; // notifications
 
 const EXAMPLE = `Penrith to win @ 1.85
@@ -34,15 +36,17 @@ export function BulkAddDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const { toast } = useToast(); // notifications
 
   const parsed = useMemo(() => parseBulkBets(text, bookmaker), [text, bookmaker]); // live preview
-  const blocking = parsed.some((p) => p.bet.stake <= 0 || p.bet.legs.every((l) => !l.condition)); // can't save unusable bets
+  const { data: existing = [] } = useQuery<Bet[]>({ queryKey: ["/api/bets"] }); // for duplicate detection
+  const [final, setFinal] = useState<InsertBet[]>([]); // edited, non-skipped bets to save
+  const blocking = final.some((b) => b.stake <= 0 || b.legs.every((l) => !l.condition)); // can't save unusable bets
 
   // Saves every parsed bet one by one, then refreshes the list.
   async function saveAll() {
     setSaving(true);
     let saved = 0;
     try {
-      for (const p of parsed) {
-        await createBet(p.bet); // insert into Supabase
+      for (const b of final) {
+        await createBet(b); // insert into Supabase
         saved++;
       }
       queryClient.invalidateQueries({ queryKey: ["/api/bets"] }); // refresh table + KPIs
@@ -51,7 +55,7 @@ export function BulkAddDialog({ open, onOpenChange }: { open: boolean; onOpenCha
       onOpenChange(false);
     } catch (err) {
       queryClient.invalidateQueries({ queryKey: ["/api/bets"] }); // show any that did save
-      toast({ title: `Stopped after ${saved} of ${parsed.length}`, description: err instanceof Error ? err.message : String(err), variant: "destructive" });
+      toast({ title: `Stopped after ${saved} of ${final.length}`, description: err instanceof Error ? err.message : String(err), variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -85,32 +89,12 @@ export function BulkAddDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           onChange={(e) => setText(e.target.value)}
           data-testid="input-bulk-text"
         />
-        {/* Parsed preview. */}
-        {parsed.length > 0 && (
-          <div className="flex flex-col gap-2" data-testid="bulk-preview">
-            <span className="text-xs text-muted-foreground">{parsed.length} bet{parsed.length === 1 ? "" : "s"} detected</span>
-            {parsed.map((p, i) => (
-              <div key={i} className="rounded-md border border-card-border bg-muted/30 p-2.5 text-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">
-                    {p.bet.bookmaker} · {p.bet.betCategory} · {p.bet.eventDate}
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {formatCurrency(p.bet.stake)} @ {p.bet.totalOdds ?? "—"} · {p.bet.fundingType}
-                  </span>
-                </div>
-                <ul className="mt-1 text-xs text-muted-foreground">
-                  {p.bet.legs.map((l, j) => <li key={j}>{l.condition || "—"}{l.odds ? ` @ ${l.odds.toFixed(2)}` : ""}</li>)}
-                </ul>
-                {p.warnings.length > 0 && <p className="mt-1 text-xs text-destructive">{p.warnings.join(" · ")}</p>}
-              </div>
-            ))}
-          </div>
-        )}
+        {/* Editable preview with duplicate flags. */}
+        <EditablePreview parsed={parsed} existing={existing} onBets={setFinal} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button onClick={saveAll} disabled={saving || parsed.length === 0 || blocking} data-testid="button-save-bulk">
-            {saving ? "Saving..." : `Add ${parsed.length || ""} bet${parsed.length === 1 ? "" : "s"}`}
+          <Button onClick={saveAll} disabled={saving || final.length === 0 || blocking} data-testid="button-save-bulk">
+            {saving ? "Saving..." : `Add ${final.length || ""} bet${final.length === 1 ? "" : "s"}`}
           </Button>
         </DialogFooter>
       </DialogContent>

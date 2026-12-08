@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button"; // actions
 import { DEFAULT_BOOKMAKERS } from "@shared/schema"; // fallback bookmaker
 import { createBet, listPendingImports, importImageUrl, markImportProcessed, type BetImport } from "@/lib/api"; // data access
 import { parseBulkBets } from "@/lib/bulk-parse"; // text -> bets
-import { formatCurrency } from "@/lib/bet-utils"; // money formatting
+import { EditablePreview } from "@/components/editable-preview"; // editable parsed list
+import type { Bet, InsertBet } from "@shared/schema"; // bet types
 import { useToast } from "@/hooks/use-toast"; // notifications
 
 const MARKER = "[MULTIPLE BETS] "; // prefix added by the multiple-bets checkbox
@@ -27,7 +28,9 @@ function ImportCard({ item, onDone }: { item: BetImport; onDone: () => void }) {
   const { toast } = useToast(); // notifications
   const bookmaker = item.bookmaker || DEFAULT_BOOKMAKERS[0]; // dropdown choice from import
   const parsed = useMemo(() => parseBulkBets(text, bookmaker), [text, bookmaker]); // live preview
-  const blocking = parsed.some((p) => p.bet.stake <= 0 || p.bet.legs.every((l) => !l.condition)); // unusable bets
+  const { data: existing = [] } = useQuery<Bet[]>({ queryKey: ["/api/bets"] }); // for duplicate detection
+  const [final, setFinal] = useState<InsertBet[]>([]); // edited, non-skipped bets to save
+  const blocking = final.some((b) => b.stake <= 0 || b.legs.every((l) => !l.condition)); // unusable bets
 
   // Reads the slip image with Tesseract (loaded on demand to keep the app small).
   async function readImage() {
@@ -47,10 +50,10 @@ function ImportCard({ item, onDone }: { item: BetImport; onDone: () => void }) {
   async function save() {
     setSaving(true);
     try {
-      for (const p of parsed) await createBet(p.bet); // insert each bet
-      await markImportProcessed(item.id, `Processed in app: ${parsed.length} bet(s)`); // close the queue item
+      for (const b of final) await createBet(b); // insert each bet
+      await markImportProcessed(item.id, `Processed in app: ${final.length} bet(s)`); // close the queue item
       queryClient.invalidateQueries({ queryKey: ["/api/bets"] }); // refresh table + KPIs
-      toast({ title: `${parsed.length} bet${parsed.length === 1 ? "" : "s"} added` });
+      toast({ title: `${final.length} bet${final.length === 1 ? "" : "s"} added` });
       onDone();
     } catch (err) {
       toast({ title: "Save failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
@@ -83,16 +86,11 @@ function ImportCard({ item, onDone }: { item: BetImport; onDone: () => void }) {
         value={text}
         onChange={(e) => setText(e.target.value)}
       />
-      {parsed.map((p, i) => (
-        <div key={i} className="rounded bg-muted/30 p-2 text-xs">
-          <div className="flex justify-between"><span>{p.bet.bookmaker} · {p.bet.betCategory} · {p.bet.eventDate}</span><span>{formatCurrency(p.bet.stake)} @ {p.bet.totalOdds ?? "—"}</span></div>
-          {p.warnings.length > 0 && <p className="text-destructive">{p.warnings.join(" · ")}</p>}
-        </div>
-      ))}
+      <EditablePreview parsed={parsed} existing={existing} onBets={setFinal} />
       <div className="flex gap-2 justify-end">
         <Button size="sm" variant="ghost" onClick={skip}>Dismiss</Button>
-        <Button size="sm" onClick={save} disabled={saving || parsed.length === 0 || blocking} data-testid={`button-save-import-${item.id}`}>
-          {saving ? "Saving..." : `Add ${parsed.length || ""} bet${parsed.length === 1 ? "" : "s"}`}
+        <Button size="sm" onClick={save} disabled={saving || final.length === 0 || blocking} data-testid={`button-save-import-${item.id}`}>
+          {saving ? "Saving..." : `Add ${final.length || ""} bet${final.length === 1 ? "" : "s"}`}
         </Button>
       </div>
     </div>

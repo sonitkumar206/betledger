@@ -56,6 +56,10 @@ import { KpiCard } from "@/components/kpi-card"; // KPI tiles
 import { BetFormDialog } from "@/components/bet-form-dialog"; // add/edit/clone bet
 import { BaselineManager } from "@/components/baseline-manager"; // historic monthly totals
 import { BulkAddDialog } from "@/components/bulk-add-dialog"; // paste many bets at once
+import { CsvImportDialog } from "@/components/csv-import-dialog"; // CSV history import
+import { BonusTrackerDialog } from "@/components/bonus-tracker-dialog"; // bonus bet tracker
+import { InsightsPanel } from "@/components/insights-panel"; // exposure + breakdowns + CLV
+import { updateBet } from "@/lib/api"; // used by bulk settle
 import { ProcessQueueDialog } from "@/components/process-queue-dialog"; // process queued slips in-app
 import { Checkbox } from "@/components/ui/checkbox"; // "multiple bets" toggle
 import { apiRequest } from "@/lib/queryClient"; // Supabase-routed request helper
@@ -132,6 +136,9 @@ export default function Dashboard() {
   const [importMultiple, setImportMultiple] = useState(false); // submission contains several bets
   const [bulkOpen, setBulkOpen] = useState(false); // bulk-add dialog open
   const [queueOpen, setQueueOpen] = useState(false); // process-queue dialog open
+  const [csvOpen, setCsvOpen] = useState(false); // CSV import dialog open
+  const [bonusOpen, setBonusOpen] = useState(false); // bonus tracker dialog open
+  const [selected, setSelected] = useState<Set<number>>(new Set()); // bet ids ticked for bulk settle
   const [dateFrom, setDateFrom] = useState(""); // date-range filter start
   const [dateTo, setDateTo] = useState(""); // date-range filter end
   const [downloadOpen, setDownloadOpen] = useState(false); // download dialog open
@@ -171,6 +178,27 @@ export default function Dashboard() {
     setDateFrom(from);
     setDateTo(to);
   };
+
+  // Toggles one bet in the bulk-settle selection.
+  const toggleSelected = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev); // copy so React sees a change
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+
+  // Sets the same status on every ticked bet, then refreshes the list.
+  async function settleSelected(status: "Won" | "Lost" | "Void / Cancelled" | "Pending") {
+    try {
+      await Promise.all(Array.from(selected).map((id) => updateBet(id, { status }))); // update all in parallel
+      toast({ title: `${selected.size} bet${selected.size === 1 ? "" : "s"} marked ${status}` });
+      setSelected(new Set()); // clear the selection
+    } catch (err) {
+      toast({ title: "Bulk update failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
+    } finally {
+      queryClient.invalidateQueries({ queryKey: ["/api/bets"] }); // show whatever did save
+    }
+  }
 
   // Pending import count — polled every 30s so the Import button badge stays fresh.
   const { data: pendingImports } = useQuery<number>({
@@ -301,6 +329,9 @@ export default function Dashboard() {
                 Process queue ({pendingImports})
               </Button>
             ) : null}
+            {/* Bonus bet tracker and CSV import. */}
+            <Button variant="outline" size="sm" onClick={() => setBonusOpen(true)} data-testid="button-bonus-tracker">Bonus bets</Button>
+            <Button variant="outline" size="sm" onClick={() => setCsvOpen(true)} data-testid="button-csv-import">CSV</Button>
             {/* Bulk add from pasted text. */}
             <Button variant="outline" size="sm" onClick={() => setBulkOpen(true)} data-testid="button-bulk-add">
               <Plus className="h-3.5 w-3.5 sm:mr-1.5" />
@@ -666,12 +697,33 @@ export default function Dashboard() {
             </span>
           </div>
 
+          {/* Exposure, category/funding breakdowns, CLV. */}
+          <InsightsPanel bets={bets ?? []} />
+
+          {/* Bulk settle bar — appears when bets are ticked. */}
+          {selected.size > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-primary bg-primary/5 p-2 text-sm" data-testid="bar-bulk-settle">
+              <span>{selected.size} selected</span>
+              <Button size="sm" onClick={() => settleSelected("Won")} data-testid="button-bulk-won">Won</Button>
+              <Button size="sm" variant="outline" onClick={() => settleSelected("Lost")} data-testid="button-bulk-lost">Lost</Button>
+              <Button size="sm" variant="outline" onClick={() => settleSelected("Void / Cancelled")}>Void</Button>
+              <Button size="sm" variant="ghost" onClick={() => settleSelected("Pending")}>Reset to pending</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
+            </div>
+          )}
+
           {/* ── Bets table ────────────────────────────────────────────────── */}
           <Card className="border-card-border">
             <div className="overflow-x-auto">
-              <Table className="min-w-[800px]">
+              <Table className="min-w-[840px]">
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-8">
+                      {/* Select-all for the currently filtered bets. */}
+                      <input type="checkbox" aria-label="Select all" data-testid="checkbox-select-all"
+                        checked={filtered.length > 0 && filtered.every((b) => selected.has(b.id))}
+                        onChange={(e) => setSelected(e.target.checked ? new Set(filtered.map((b) => b.id)) : new Set())} />
+                    </TableHead>
                     <TableHead>Event</TableHead>
                     <TableHead>Bookmaker</TableHead>
                     <TableHead>Category</TableHead>
@@ -689,7 +741,7 @@ export default function Dashboard() {
                     <>
                       {[1, 2, 3].map((i) => (
                         <TableRow key={i}>
-                          <TableCell colSpan={9}>
+                          <TableCell colSpan={10}>
                             <Skeleton className="h-8 w-full" />
                           </TableCell>
                         </TableRow>
@@ -699,7 +751,7 @@ export default function Dashboard() {
                   {/* Empty state once loaded. */}
                   {!isLoading && filtered.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={9} className="text-center text-muted-foreground py-10" data-testid="text-empty-state">
+                      <TableCell colSpan={10} className="text-center text-muted-foreground py-10" data-testid="text-empty-state">
                         No bets logged yet. Add one to get started.
                       </TableCell>
                     </TableRow>
@@ -710,6 +762,10 @@ export default function Dashboard() {
                       const profit = profitFor(bet); // realised P/L (0 while pending)
                       return (
                         <TableRow key={bet.id} data-testid={`row-bet-${bet.id}`}>
+                          {/* Row checkbox for bulk settle. */}
+                          <TableCell className="w-8">
+                            <input type="checkbox" aria-label={`Select bet ${bet.id}`} data-testid={`checkbox-select-${bet.id}`} checked={selected.has(bet.id)} onChange={() => toggleSelected(bet.id)} />
+                          </TableCell>
                           {/* Event column: date/time, title, leg breakdown. */}
                           <TableCell className="max-w-xs py-3">
                             <div className="flex flex-col gap-1.5">
@@ -866,6 +922,8 @@ export default function Dashboard() {
       />
       <BulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       <ProcessQueueDialog open={queueOpen} onOpenChange={setQueueOpen} />
+      <CsvImportDialog open={csvOpen} onOpenChange={setCsvOpen} />
+      <BonusTrackerDialog open={bonusOpen} onOpenChange={setBonusOpen} />
       {/* Historical monthly totals dialog. */}
       <BaselineManager open={baselineOpen} onOpenChange={setBaselineOpen} baselines={allBaselines} />
 

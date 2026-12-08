@@ -63,6 +63,7 @@ const emptyForm: InsertBet = {
   stake: 10,
   fundingType: "Cash",
   totalOdds: null, // derived from legs until edited
+  closingOdds: null, // optional odds at kick-off (CLV)
   status: "Pending",
   cashOutAmount: null,
   notes: "",
@@ -104,6 +105,7 @@ export function BetFormDialog({ open, onOpenChange, bet, cloneFrom }: BetFormDia
         stake: source.stake,
         fundingType: source.fundingType as InsertBet["fundingType"],
         totalOdds: source.totalOdds,
+        closingOdds: bet ? source.closingOdds ?? null : null, // keep when editing, reset when cloning
         // Cloning always starts a fresh, unsettled bet regardless of the source's outcome.
         status: bet ? (source.status as InsertBet["status"]) : "Pending",
         cashOutAmount: bet ? source.cashOutAmount : null,
@@ -453,6 +455,20 @@ export function BetFormDialog({ open, onOpenChange, bet, cloneFrom }: BetFormDia
                   setForm((f) => ({ ...f, totalOdds: e.target.value ? parseFloat(e.target.value) : null }));
                 }}
                 data-testid="input-total-odds"
+              />
+            </div>
+            {/* Closing odds (optional) — odds at kick-off, used for closing-line value. */}
+            <div className="space-y-1.5">
+              <Label htmlFor="closingOdds">Closing odds (optional)</Label>
+              <Input
+                id="closingOdds"
+                type="number"
+                step="0.01"
+                min="1"
+                placeholder="odds at kick-off"
+                value={form.closingOdds ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, closingOdds: e.target.value ? parseFloat(e.target.value) : null }))}
+                data-testid="input-closing-odds"
               />
             </div>
             {/* Read-only potential return preview. */}
