@@ -295,12 +295,12 @@ export default function Dashboard() {
   const bookmakerBuckets = useMemo(() => aggregateByBookmaker(allBets), [allBets]); // per-bookmaker stats
 
   return (
-    <div className="app-shell flex flex-col overflow-hidden bg-background">
+    <div className="min-h-screen flex flex-col bg-background" /* natural page scroll, no clipped height */>
       {/* ── Header ─────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur-sm shrink-0">
+      <header className="md:sticky top-0 z-20 border-b bg-background/95 backdrop-blur-sm shrink-0" /* sticky only on wide screens; the toolbar can be tall when it wraps */>
         {/* Thin gradient accent line above the bar. */}
         <div className="h-0.5 w-full bg-gradient-to-r from-primary via-[hsl(var(--chart-3))] to-primary/30" />
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 gap-3">
+        <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-3 gap-3">
           {/* Logo + app name. */}
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 shrink-0">
@@ -308,7 +308,7 @@ export default function Dashboard() {
             </span>
             <span className="text-lg font-bold tracking-tight truncate">Bet Ledger</span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             {/* Dark/light mode toggle. */}
             <Button
               variant="ghost"
@@ -385,7 +385,7 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto overscroll-contain">
+      <main className="flex-1 min-w-0">
         <div className="px-4 sm:px-6 py-5 flex flex-col gap-5 max-w-6xl mx-auto w-full">
           {/* ── KPI row — all-time ───────────────────────────────────────── */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
