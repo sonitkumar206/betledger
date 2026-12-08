@@ -78,3 +78,50 @@ export function clvSummary(bets: Bet[]): { count: number; avg: number; beat: num
   const vals = bets.map(clvPercent).filter((v): v is number => v !== null);
   return { count: vals.length, avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0, beat: vals.filter((v) => v > 0).length };
 }
+
+// ── Odds bands, streaks, drawdown and cumulative profit ──
+
+// Buckets settled bets by the total odds taken.
+const BANDS: [string, number, number][] = [["Under 1.5", 0, 1.5], ["1.5 – 2", 1.5, 2], ["2 – 3", 2, 3], ["3 – 5", 3, 5], ["5 – 10", 5, 10], ["10+", 10, Infinity]];
+export function oddsBandBreakdown(bets: Bet[]): StatRow[] {
+  const order = BANDS.map((b) => b[0]); // keep bands in natural order
+  return breakdownBy(bets, (b) => (b.totalOdds ? BANDS.find(([, lo, hi]) => b.totalOdds! >= lo && b.totalOdds! < hi)![0] : "No odds"))
+    .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+}
+
+// Settled bets (not Pending, not Void) in the order they happened.
+function settledInOrder(bets: Bet[]): Bet[] {
+  return bets.filter((b) => b.status !== "Pending" && b.status !== "Void / Cancelled").sort((a, b) => a.eventDate.localeCompare(b.eventDate) || a.id - b.id);
+}
+
+// Running profit after each settled bet, for the line chart.
+export function cumulativeProfit(bets: Bet[]): { label: string; total: number }[] {
+  let run = 0;
+  return settledInOrder(bets).map((b) => ({ label: b.eventDate, total: Math.round((run += profitFor(b)) * 100) / 100 }));
+}
+
+// Longest win/loss runs, the current run, and the biggest fall from a peak.
+export function streaksAndDrawdown(bets: Bet[]) {
+  let bestWin = 0, bestLoss = 0, cur = 0; // cur > 0 = winning run, < 0 = losing run
+  let run = 0, peak = 0, maxDd = 0; // running profit, its peak, worst fall
+  for (const b of settledInOrder(bets)) {
+    const p = profitFor(b);
+    if (p > 0) cur = cur > 0 ? cur + 1 : 1; else if (b.status === "Lost") cur = cur < 0 ? cur - 1 : -1; // bonus-bet losses count as losses too
+    bestWin = Math.max(bestWin, cur); bestLoss = Math.max(bestLoss, -cur);
+    run += p; peak = Math.max(peak, run); maxDd = Math.max(maxDd, peak - run);
+  }
+  return { bestWin, bestLoss, current: cur, maxDrawdown: maxDd };
+}
+
+// Pending bets whose kick-off is within the next `hours`, soonest first.
+export function startingSoon(bets: Bet[], parseMinutes: (t?: string | null) => number | null, hours = 24, now = new Date()): (Bet & { startsAt: Date })[] {
+  const out: (Bet & { startsAt: Date })[] = [];
+  for (const b of bets) {
+    if (b.status !== "Pending") continue;
+    const mins = parseMinutes(b.kickoffTime); if (mins == null) continue; // needs a kick-off time
+    const startsAt = new Date(`${b.eventDate}T00:00:00`); startsAt.setMinutes(mins); // local time
+    const diff = (startsAt.getTime() - now.getTime()) / 3600000;
+    if (diff >= -1 && diff <= hours) out.push({ ...b, startsAt });
+  }
+  return out.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+}

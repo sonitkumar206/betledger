@@ -51,6 +51,7 @@ export const bets = sqliteTable("bets", {
   stake: real("stake").notNull(), // how much was wagered
   fundingType: text("funding_type").notNull(), // one of FUNDING_TYPES
   totalOdds: real("total_odds"), // combined decimal odds — product of legs for multis, editable
+  sport: text("sport"), // optional sport/league tag, e.g. NRL, AFL, UFC, EPL
   closingOdds: real("closing_odds"), // optional odds at kick-off, used for closing-line value (CLV)
   status: text("status").notNull().default("Pending"), // one of BET_STATUSES
   cashOutAmount: real("cash_out_amount"), // payout received, set when status = Cashed Out

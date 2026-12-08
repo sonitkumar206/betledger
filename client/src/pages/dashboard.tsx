@@ -58,6 +58,9 @@ import { BaselineManager } from "@/components/baseline-manager"; // historic mon
 import { BulkAddDialog } from "@/components/bulk-add-dialog"; // paste many bets at once
 import { CsvImportDialog } from "@/components/csv-import-dialog"; // CSV history import
 import { BonusTrackerDialog } from "@/components/bonus-tracker-dialog"; // bonus bet tracker
+import { BackupDialog } from "@/components/backup-dialog"; // backup / restore
+import { CashOutDialog } from "@/components/cash-out-dialog"; // bulk cash-out amounts
+import { StartingSoon } from "@/components/starting-soon"; // kick-off reminders
 import { InsightsPanel } from "@/components/insights-panel"; // exposure + breakdowns + CLV
 import { updateBet } from "@/lib/api"; // used by bulk settle
 import { ProcessQueueDialog } from "@/components/process-queue-dialog"; // process queued slips in-app
@@ -137,6 +140,8 @@ export default function Dashboard() {
   const [bulkOpen, setBulkOpen] = useState(false); // bulk-add dialog open
   const [queueOpen, setQueueOpen] = useState(false); // process-queue dialog open
   const [csvOpen, setCsvOpen] = useState(false); // CSV import dialog open
+  const [backupOpen, setBackupOpen] = useState(false); // backup dialog open
+  const [cashOutOpen, setCashOutOpen] = useState(false); // bulk cash-out dialog open
   const [bonusOpen, setBonusOpen] = useState(false); // bonus tracker dialog open
   const [selected, setSelected] = useState<Set<number>>(new Set()); // bet ids ticked for bulk settle
   const [dateFrom, setDateFrom] = useState(""); // date-range filter start
@@ -197,6 +202,30 @@ export default function Dashboard() {
       toast({ title: "Bulk update failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
     } finally {
       queryClient.invalidateQueries({ queryKey: ["/api/bets"] }); // show whatever did save
+    }
+  }
+
+  // Marks every selected bet Cashed Out with its own payout.
+  async function cashOutSelected(amounts: Record<number, number>) {
+    try {
+      await Promise.all(Object.entries(amounts).map(([id, amt]) => updateBet(Number(id), { status: "Cashed Out", cashOutAmount: amt })));
+      toast({ title: `${Object.keys(amounts).length} bets cashed out` });
+      setSelected(new Set());
+    } catch (err) {
+      toast({ title: "Cash-out failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
+    } finally {
+      queryClient.invalidateQueries({ queryKey: ["/api/bets"] });
+    }
+  }
+
+  // One-tap settle for a single bet from its table row.
+  async function quickSettle(id: number, status: "Won" | "Lost" | "Void / Cancelled") {
+    try {
+      await updateBet(id, { status });
+    } catch (err) {
+      toast({ title: "Update failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
+    } finally {
+      queryClient.invalidateQueries({ queryKey: ["/api/bets"] });
     }
   }
 
@@ -329,6 +358,8 @@ export default function Dashboard() {
                 Process queue ({pendingImports})
               </Button>
             ) : null}
+            {/* Backup / restore. */}
+            <Button variant="outline" size="sm" onClick={() => setBackupOpen(true)} data-testid="button-backup">Backup</Button>
             {/* Bonus bet tracker and CSV import. */}
             <Button variant="outline" size="sm" onClick={() => setBonusOpen(true)} data-testid="button-bonus-tracker">Bonus bets</Button>
             <Button variant="outline" size="sm" onClick={() => setCsvOpen(true)} data-testid="button-csv-import">CSV</Button>
@@ -697,6 +728,9 @@ export default function Dashboard() {
             </span>
           </div>
 
+          {/* Pending bets kicking off in the next 24 hours. */}
+          <StartingSoon bets={bets ?? []} />
+
           {/* Exposure, category/funding breakdowns, CLV. */}
           <InsightsPanel bets={bets ?? []} />
 
@@ -707,6 +741,7 @@ export default function Dashboard() {
               <Button size="sm" onClick={() => settleSelected("Won")} data-testid="button-bulk-won">Won</Button>
               <Button size="sm" variant="outline" onClick={() => settleSelected("Lost")} data-testid="button-bulk-lost">Lost</Button>
               <Button size="sm" variant="outline" onClick={() => settleSelected("Void / Cancelled")}>Void</Button>
+              <Button size="sm" variant="outline" onClick={() => setCashOutOpen(true)} data-testid="button-bulk-cashout">Cash out</Button>
               <Button size="sm" variant="ghost" onClick={() => settleSelected("Pending")}>Reset to pending</Button>
               <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
             </div>
@@ -840,6 +875,14 @@ export default function Dashboard() {
                             <Badge variant={statusBadgeVariant(bet.status)} data-testid={`badge-status-${bet.id}`}>
                               {bet.status}
                             </Badge>
+                            {/* One-tap settle for pending bets. */}
+                            {bet.status === "Pending" && (
+                              <div className="mt-1 flex gap-1">
+                                <Button size="sm" variant="outline" className="h-6 px-1.5 text-xs" onClick={() => quickSettle(bet.id, "Won")} data-testid={`button-quick-won-${bet.id}`}>W</Button>
+                                <Button size="sm" variant="outline" className="h-6 px-1.5 text-xs" onClick={() => quickSettle(bet.id, "Lost")} data-testid={`button-quick-lost-${bet.id}`}>L</Button>
+                                <Button size="sm" variant="outline" className="h-6 px-1.5 text-xs" onClick={() => quickSettle(bet.id, "Void / Cancelled")}>V</Button>
+                              </div>
+                            )}
                           </TableCell>
                           {/* Realised P/L — dash while pending, else green/red. */}
                           <TableCell
@@ -922,6 +965,8 @@ export default function Dashboard() {
       />
       <BulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       <ProcessQueueDialog open={queueOpen} onOpenChange={setQueueOpen} />
+      <BackupDialog open={backupOpen} onOpenChange={setBackupOpen} />
+      <CashOutDialog bets={(bets ?? []).filter((b) => selected.has(b.id))} open={cashOutOpen} onOpenChange={setCashOutOpen} onSave={cashOutSelected} />
       <CsvImportDialog open={csvOpen} onOpenChange={setCsvOpen} />
       <BonusTrackerDialog open={bonusOpen} onOpenChange={setBonusOpen} />
       {/* Historical monthly totals dialog. */}

@@ -11,3 +11,6 @@ if (!window.location.hash) {
 
 // Render the whole application tree.
 createRoot(document.getElementById("root")!).render(<App />);
+
+// Register the service worker so the site can be installed on a phone home screen.
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));

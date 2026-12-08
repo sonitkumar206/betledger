@@ -8,7 +8,8 @@ import { Card } from "@/components/ui/card"; // container
 import { Input } from "@/components/ui/input"; // limit input
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"; // tables
 import type { Bet } from "@shared/schema"; // bet type
-import { breakdownBy, clvSummary, exposure } from "@/lib/bet-extras"; // analytics
+import { breakdownBy, clvSummary, cumulativeProfit, exposure, oddsBandBreakdown, streaksAndDrawdown } from "@/lib/bet-extras"; // analytics
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"; // profit line chart
 import { formatCurrency } from "@/lib/bet-utils"; // money
 
 const LIMIT_KEY = "betledger.exposureLimit"; // localStorage key for the warning limit
@@ -41,6 +42,8 @@ export function InsightsPanel({ bets }: { bets: Bet[] }) {
   const ex = exposure(bets); // pending exposure
   const over = parseFloat(limit) > 0 && ex.total > parseFloat(limit); // above the limit?
   const clv = clvSummary(bets); // CLV stats
+  const series = cumulativeProfit(bets); // running profit points
+  const sd = streaksAndDrawdown(bets); // streaks + drawdown
   if (bets.length === 0) return null; // nothing to analyse yet
   return (
     <Card className="border-card-border p-4 flex flex-col gap-4" data-testid="panel-insights">
@@ -61,6 +64,28 @@ export function InsightsPanel({ bets }: { bets: Bet[] }) {
         <StatTable title="By category" rows={breakdownBy(bets, (b) => b.betCategory)} />
         <StatTable title="By funding type" rows={breakdownBy(bets, (b) => b.fundingType)} />
       </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <StatTable title="By odds range" rows={oddsBandBreakdown(bets)} />
+        <StatTable title="By sport" rows={breakdownBy(bets, (b) => b.sport || "Untagged")} />
+      </div>
+      {/* Cumulative profit line + streaks. */}
+      {series.length > 1 && (
+        <div data-testid="chart-cumulative">
+          <h4 className="text-xs font-medium text-muted-foreground mb-1">Cumulative profit (logged bets)</h4>
+          <ResponsiveContainer width="100%" height={160}>
+            <LineChart data={series} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} width={48} />
+              <Tooltip formatter={(v: number) => formatCurrency(v)} contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--popover-border))", borderRadius: 8, fontSize: 12 }} />
+              <Line type="monotone" dataKey="total" stroke="hsl(var(--chart-1))" strokeWidth={2} dot={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground" data-testid="text-streaks">
+        Longest win streak {sd.bestWin}, longest losing streak {sd.bestLoss}, current {sd.current > 0 ? `${sd.current} wins` : sd.current < 0 ? `${-sd.current} losses` : "none"}. Biggest drop from a peak: {formatCurrency(sd.maxDrawdown)}.
+      </p>
       {/* CLV. */}
       <p className="text-xs text-muted-foreground" data-testid="text-clv">
         {clv.count === 0 ? "Closing line value: add closing odds on a bet to see whether you beat the market." : `Closing line value: average ${clv.avg >= 0 ? "+" : ""}${clv.avg.toFixed(1)}%, beat the close on ${clv.beat} of ${clv.count} bets.`}

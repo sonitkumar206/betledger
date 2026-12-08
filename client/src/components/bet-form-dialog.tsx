@@ -64,6 +64,7 @@ const emptyForm: InsertBet = {
   fundingType: "Cash",
   totalOdds: null, // derived from legs until edited
   closingOdds: null, // optional odds at kick-off (CLV)
+  sport: null, // optional sport tag
   status: "Pending",
   cashOutAmount: null,
   notes: "",
@@ -105,6 +106,7 @@ export function BetFormDialog({ open, onOpenChange, bet, cloneFrom }: BetFormDia
         stake: source.stake,
         fundingType: source.fundingType as InsertBet["fundingType"],
         totalOdds: source.totalOdds,
+        sport: source.sport ?? null, // keep the sport tag on edit and clone
         closingOdds: bet ? source.closingOdds ?? null : null, // keep when editing, reset when cloning
         // Cloning always starts a fresh, unsettled bet regardless of the source's outcome.
         status: bet ? (source.status as InsertBet["status"]) : "Pending",
@@ -456,6 +458,13 @@ export function BetFormDialog({ open, onOpenChange, bet, cloneFrom }: BetFormDia
                 }}
                 data-testid="input-total-odds"
               />
+            </div>
+            {/* Sport / league tag (optional) — suggestions plus free text. */}
+            <div className="space-y-1.5">
+              <Label htmlFor="sport">Sport / league (optional)</Label>
+              <Input id="sport" list="sport-options" placeholder="NRL, AFL, UFC, EPL..." value={form.sport ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, sport: e.target.value || null }))} data-testid="input-sport" />
+              <datalist id="sport-options">{["NRL", "AFL", "UFC", "EPL", "NBA", "Tennis", "Cricket", "Racing", "Other"].map((x) => <option key={x} value={x} />)}</datalist>
             </div>
             {/* Closing odds (optional) — odds at kick-off, used for closing-line value. */}
             <div className="space-y-1.5">

@@ -30,6 +30,7 @@ function rowToBet(row: any): Bet {
     stake: row.stake, // wagered amount
     fundingType: row.funding_type, // Cash / Bonus Bet / Matched
     totalOdds: row.total_odds, // combined decimal odds
+    sport: row.sport ?? null, // sport/league tag
     closingOdds: row.closing_odds ?? null, // odds at kick-off (CLV tracking)
     status: row.status, // Pending / Won / Lost / Void / Cashed Out
     cashOutAmount: row.cash_out_amount, // payout if cashed out
@@ -61,6 +62,7 @@ function betToRow(bet: Partial<InsertBet>): Record<string, unknown> {
   if (bet.stake !== undefined) row.stake = bet.stake;
   if (bet.fundingType !== undefined) row.funding_type = bet.fundingType;
   if (bet.totalOdds !== undefined) row.total_odds = bet.totalOdds;
+  if (bet.sport !== undefined) row.sport = bet.sport;
   if (bet.closingOdds !== undefined) row.closing_odds = bet.closingOdds;
   if (bet.status !== undefined) row.status = bet.status;
   if (bet.cashOutAmount !== undefined) row.cash_out_amount = bet.cashOutAmount;
