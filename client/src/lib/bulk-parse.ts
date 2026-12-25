@@ -10,9 +10,12 @@
 //   • Optional details on any line: "$20" or "stake 20", a bookmaker name,
 //     a date (2026-12-05, 5/12/2026 or 5/12), "bonus bet", "total odds 3.9",
 //     and "+35% boost".
+//   • Labelled slips also work: "Slip 1: ..." followed by "- Stake: $5",
+//     "- Odds: 8.11", "- Selection 1: Costa at 1.75 (Albazi v Costa)", etc.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { DEFAULT_BOOKMAKERS } from "@shared/schema"; // known bookmaker names
+import { detectSport } from "@/lib/sport-detect"; // sport/league tag from the wording
 import type { InsertBet, BetLeg } from "@shared/schema"; // payload types
 
 // One parsed bet plus any problems the user should look at before saving.
@@ -54,9 +57,118 @@ function splitOdds(line: string): { condition: string; odds: number | null } {
   return { condition, odds: odds > 1 ? odds : null }; // decimal odds are always > 1
 }
 
+// ── Labelled slips ("Slip 1: Multi", "- Stake: $5", "- Selection 1: X at 1.75 (A v B)") ──
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]; // month lookup
+
+// Reads "Sunday 30 May 2027, 1:00 am" style dates. With no year, uses the year closest to today.
+function findWordDate(value: string): { iso: string; time: string } | null {
+  const m = value.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\.?(?:,?\s+(\d{4}))?/i);
+  const month = m ? MONTHS.indexOf(m[2].toLowerCase()) : -1; // 0-based month, -1 when not a month
+  if (!m || month < 0) return null;
+  const now = new Date();
+  const candidates = m[3] ? [Number(m[3])] : [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]; // possible years
+  const gap = (y: number) => Math.abs(new Date(y, month, Number(m[1])).getTime() - now.getTime()); // distance from today
+  const year = candidates.sort((a, b) => gap(a) - gap(b))[0]; // nearest year wins
+  const t = value.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?/i); // optional clock time
+  let time = "";
+  if (t) {
+    let hour = Number(t[1]);
+    if (/pm/i.test(t[3] ?? "") && hour < 12) hour += 12; // 8 pm -> 20
+    if (/am/i.test(t[3] ?? "") && hour === 12) hour = 0; // 12 am -> 0
+    time = `${String(hour).padStart(2, "0")}:${t[2]}`; // canonical HH:MM
+  }
+  return { iso: `${year}-${String(month + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`, time };
+}
+
+// Splits text into slips at "Slip N" headings; null when the text isn't in that format.
+function splitLabelledSlips(text: string): string[] | null {
+  if (!/^\W*selection(?:\s+\d+)?\s*:/im.test(text)) return null; // needs "Selection:" lines
+  return text
+    .split(/^(?=\W*slip\s+\d+\b)/im) // keep each heading with its slip
+    .map((b) => b.trim())
+    .filter((b) => /^\W*selection(?:\s+\d+)?\s*:/im.test(b)); // drop any intro text
+}
+
+// Parses one labelled slip.
+function parseLabelledSlip(block: string, defaultBookmaker: string): ParsedBet {
+  const warnings: string[] = []; // problems to show in the preview
+  const fields = new Map<string, string>(); // label -> value
+  const selections: string[] = []; // raw selection values
+  for (const raw of block.split("\n")) {
+    const m = raw.replace(/^[\s\-•*#]+/, "").replace(/\*\*/g, "").match(/^([^:]{2,30}):\s*(.+)$/); // "Label: value"
+    if (!m) continue;
+    const label = m[1].trim().toLowerCase();
+    if (/^selection(\s+\d+)?$/.test(label)) selections.push(m[2].trim());
+    else if (!fields.has(label)) fields.set(label, m[2].trim()); // first mention wins
+  }
+  const number = (v?: string) => parseFloat((v ?? "").replace(/,/g, "").match(/\d+(?:\.\d+)?/)?.[0] ?? "") || null; // first number in a value
+
+  const stakeText = fields.get("stake") ?? fields.get("total stake") ?? "";
+  const stake = number(stakeText) ?? 0;
+  const statedOdds = number(fields.get("odds") ?? fields.get("total odds"));
+  const isBonus = /bonus|free\s*bet|bet\s*credit/i.test(stakeText); // "$5.00 Bonus Cash"
+
+  // Legs: "Costa at 1.75 (Albazi vs Costa) - Won (date)" -> condition "Costa (Albazi vs Costa)", odds 1.75.
+  const legNotes: string[] = []; // results already known for individual legs
+  const legs: BetLeg[] = selections.map((value, i) => {
+    const result = value.match(/\s-\s*(won|lost|pending|void)\b.*$/i); // trailing leg result
+    const body = result ? value.slice(0, result.index) : value;
+    if (result && !/pending/i.test(result[1])) legNotes.push(`leg ${i + 1} ${result[1].toLowerCase()}`);
+    const priced = body.match(/^(.*?)\s+(?:at|@)\s*(\d+(?:\.\d+)?)\s*(\(.*\))?\s*$/i); // selection, odds, matchup
+    if (priced) return { condition: [priced[1], priced[3]].filter(Boolean).join(" "), odds: parseFloat(priced[2]) };
+    return { condition: body.trim(), odds: null };
+  });
+  if (legs.length === 1 && legs[0].odds === null) {
+    // Singles keep the market and event on their own lines, so fold them into the selection.
+    const market = fields.get("market");
+    const extra = [market && !/^sports? offers?$/i.test(market) ? market : "", fields.get("event")].filter(Boolean).join(", ");
+    legs[0] = { condition: extra ? `${legs[0].condition} – ${extra}` : legs[0].condition, odds: statedOdds };
+  }
+
+  // Total odds: boosted slips use leg odds with the boost; otherwise the slip's stated odds.
+  const boost = block.match(/(\d+(?:\.\d+)?)\s*%[^\n]*boost|boost[^\n%]*?(\d+(?:\.\d+)?)\s*%/i);
+  const product = legs.every((l) => l.odds) ? legs.reduce((a, l) => a * (l.odds as number), 1) : null; // null if any leg is unpriced
+  let totalOdds = statedOdds;
+  if (product !== null && (boost || totalOdds === null)) {
+    const b = boost ? parseFloat(boost[1] ?? boost[2]) / 100 : 0; // boost as a fraction
+    totalOdds = Math.round((product * (1 + b) - b) * 100) / 100; // boost applies to winnings only
+  }
+
+  // Event date: a pending leg's date, then "Event date"/"Date". The placed date is only a last resort.
+  const pendingLeg = selections.find((v) => /-\s*pending\s*\(/i.test(v));
+  const eventDate =
+    (pendingLeg && findWordDate(pendingLeg.replace(/^.*-\s*pending/i, ""))) || findWordDate(fields.get("event date") ?? "") || findWordDate(fields.get("date") ?? "");
+  const placed = findWordDate(fields.get("placed") ?? fields.get("bet placed on") ?? fields.get("bet date") ?? "");
+  if (!eventDate) warnings.push(placed ? "No event date found, used the date the bet was placed" : "No event date found, used today");
+  if (!stake) warnings.push("No stake found");
+  if (totalOdds === null) warnings.push("No odds found");
+
+  return {
+    bet: {
+      betName: "",
+      bookmaker: DEFAULT_BOOKMAKERS.find((b) => new RegExp(`\\b${b}\\b`, "i").test(block)) ?? defaultBookmaker,
+      betCategory: legs.length > 1 ? (/same\s*game|\bsgm\b/i.test(block) ? "Same Game Multi (SGM)" : "Multi / Parlay") : "Single",
+      eventDate: eventDate?.iso ?? placed?.iso ?? new Date().toLocaleDateString("en-CA"), // local YYYY-MM-DD
+      kickoffTime: eventDate?.time ?? "",
+      stake,
+      fundingType: isBonus ? "Bonus Bet / Free Bet" : "Cash",
+      totalOdds,
+      sport: detectSport(block), // NRL, UFC, ... or null
+      status: "Pending",
+      cashOutAmount: null,
+      notes: ["Added via bulk text entry", ...legNotes].join("; "),
+      legs,
+    } as InsertBet,
+    warnings,
+  };
+}
+
 // Parses all bets in the pasted text. `defaultBookmaker` is used when a block names none.
 export function parseBulkBets(text: string, defaultBookmaker: string): ParsedBet[] {
-  const today = new Date().toISOString().slice(0, 10); // fallback event date
+  const slips = splitLabelledSlips(text); // bookmaker-style slips with "Selection:" labels
+  if (slips) return slips.map((s) => parseLabelledSlip(s, defaultBookmaker));
+  const today = new Date().toLocaleDateString("en-CA"); // fallback event date, local YYYY-MM-DD
   return splitBlocks(text).map((block) => {
     const warnings: string[] = []; // problems found in this block
 
@@ -89,7 +201,8 @@ export function parseBulkBets(text: string, defaultBookmaker: string): ParsedBet
         if (!line) continue; // the line was only details
         const isMeta = /^(?:stake|total|combined|bookmaker|date|bonus|free)\b/i.test(line) || // labelled detail
           /^\$?\s*\d+(?:\.\d+)?$/.test(line) || // a lone amount
-          /boost/i.test(line); // boost line
+          /boost/i.test(line) || // boost line
+          /^(?:NRL|AFL|UFC|MMA|EPL|NBA|NFL|UCL|premier league|champions league|tennis|cricket|racing)$/i.test(line); // sport tag alone
         if (isMeta) continue;
         const { condition, odds } = splitOdds(line);
         if (!condition) continue;
@@ -122,6 +235,7 @@ export function parseBulkBets(text: string, defaultBookmaker: string): ParsedBet
         stake,
         fundingType: isBonus ? "Bonus Bet / Free Bet" : "Cash",
         totalOdds,
+        sport: detectSport(block), // NRL, UFC, ... or null
         status: "Pending",
         cashOutAmount: null,
         notes: "Added via bulk text entry",

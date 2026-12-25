@@ -160,6 +160,8 @@ export function profitFor(bet: Bet): number {
     case "Pending":
       return 0; // result not yet known — excluded from P&L until settled
     case "Cashed Out":
+      // A bonus stake was never real money, so a bonus cash-out is all profit.
+      if (isBonusFunded) return bet.cashOutAmount ?? 0;
       return (bet.cashOutAmount ?? bet.stake) - bet.stake; // cash-out payout minus original stake
     case "Won": {
       const ret = potentialReturn(bet); // gross payout (stake × odds)
@@ -296,7 +298,7 @@ export function aggregateByPeriod(
   // Months whose baseline already includes the tracked bets' results — their
   // bet P&L is excluded from rollup totals so it isn't counted twice.
   const includedMonths = new Set(
-    baselines.filter((b) => !b.includesCurrentBets).map((b) => b.month)
+    baselines.filter((b) => b.includesCurrentBets).map((b) => b.month) // flagged months only
   );
   const countsBetProfit = granularity !== "week"; // weekly buckets never merge with baselines
 
@@ -316,7 +318,7 @@ export function aggregateByPeriod(
     const bucket = ensureBucket(key);
     // Weekly buckets never include baselines, so bet profit there is never
     // double-counted; only month/year rollups need the exclusion.
-    if (!countsBetProfit || includedMonths.has(bet.eventDate.slice(0, 7))) {
+    if (!countsBetProfit || !includedMonths.has(bet.eventDate.slice(0, 7))) {
       bucket.betProfit += profitFor(bet); // count this bet's profit
     }
     bucket.staked += bet.stake; // stakes always count (informational column)
@@ -396,9 +398,9 @@ export function allTimeTotals(bets: Bet[], baselines: MonthlyBaseline[]) {
   // Months whose baseline already includes the tracked bets' results — their
   // bet P&L is excluded from the combined net figure so it isn't counted twice.
   const includedMonths = new Set(
-    baselines.filter((b) => !b.includesCurrentBets).map((b) => b.month)
+    baselines.filter((b) => b.includesCurrentBets).map((b) => b.month) // flagged months only
   );
-  const countedProfit = bets.filter((b) => includedMonths.has(b.eventDate.slice(0, 7))); // bets in non-flagged months
+  const countedProfit = bets.filter((b) => !includedMonths.has(b.eventDate.slice(0, 7))); // every bet outside flagged months (incl. months with no historic total)
   const betProfitSum = countedProfit.reduce((sum, b) => sum + profitFor(b), 0); // their combined profit
   const allBetProfit = bets.reduce((sum, b) => sum + profitFor(b), 0); // profit across ALL bets (for ROI)
   const totalStaked = bets.reduce((sum, b) => sum + b.stake, 0); // total staked across all bets

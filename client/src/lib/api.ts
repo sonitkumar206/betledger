@@ -106,7 +106,11 @@ export async function updateBet(id: number, data: unknown): Promise<Bet> {
   if (!parsed.success) {
     throw new Error(fromError(parsed.error).toString()); // readable validation error
   }
-  const row = betToRow(parsed.data); // only the fields being changed
+  // The schema fills a missing `legs` with [] by default, which would wipe the
+  // saved selections on a status-only update — so keep only the fields sent.
+  const sent = new Set(Object.keys(data as object)); // fields the caller actually passed
+  const changes = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => sent.has(k))); // drop schema defaults
+  const row = betToRow(changes as Partial<InsertBet>); // only the fields being changed
   const { data: result, error } = await supabase
     .from("bets")
     .update(row) // the partial patch

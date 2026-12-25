@@ -250,7 +250,7 @@ export default function Dashboard() {
       setImportOpen(false); // close the dialog
       setImportText(""); // clear the text area
       setImportMultiple(false); // reset the checkbox
-      toast({ title: `${importBookmaker} slip queued`, description: "It will be added to the ledger when you ask Perplexity to process your slips." });
+      toast({ title: `${importBookmaker} slip queued`, description: "Tap Process queue to review it and add the bets." });
     },
     onError: (err: Error) => {
       toast({ title: "Upload failed", description: err.message, variant: "destructive" });
@@ -365,8 +365,9 @@ export default function Dashboard() {
             <Button variant="outline" size="sm" onClick={() => setCsvOpen(true)} data-testid="button-csv-import">CSV</Button>
             {/* Bulk add from pasted text. */}
             <Button variant="outline" size="sm" onClick={() => setBulkOpen(true)} data-testid="button-bulk-add">
-              <Plus className="h-3.5 w-3.5 sm:mr-1.5" />
-              <span className="hidden sm:inline">Bulk add</span>
+              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              {/* Label always shown so the two + buttons differ on phones. */}
+              <span>Bulk add</span>
             </Button>
             {/* Open the add-bet form with nothing pre-filled. */}
             <Button
@@ -378,8 +379,9 @@ export default function Dashboard() {
               }}
               data-testid="button-open-add-bet"
             >
-              <Plus className="h-3.5 w-3.5 sm:mr-1.5" />
-              <span className="hidden sm:inline">Add bet</span>
+              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              {/* Label always shown so the two + buttons differ on phones. */}
+              <span>Add bet</span>
             </Button>
           </div>
         </div>
