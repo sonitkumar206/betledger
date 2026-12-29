@@ -274,7 +274,7 @@ export function BetFormDialog({ open, onOpenChange, bet, cloneFrom }: BetFormDia
           </div>
 
           {/* Date/time */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" /* stacked on phones so the time picker fits */>
             <div className="space-y-1.5">
               <Label htmlFor="eventDate">Kickoff date</Label>
               {/* Calendar popover triggered by a styled button. */}

@@ -1,7 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Client data layer — talks to Supabase directly from the browser.
-// Every function here mirrors a server route 1:1 (same paths, same payloads)
-// so the app runs fully client-side with no backend needed.
+// The app runs fully client-side, so these functions are its whole data layer.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabase } from "./supabase-client"; // the shared Supabase client
@@ -9,7 +8,7 @@ import { insertBetSchema, insertMonthlyBaselineSchema } from "@shared/schema"; /
 import { fromError } from "zod-validation-error"; // readable zod error messages
 import type { Bet, InsertBet, MonthlyBaseline, InsertMonthlyBaseline, BetLeg } from "@shared/schema"; // domain types
 
-// ── Case conversion (mirrors server/storage.ts exactly) ──
+// ── Case conversion ──
 
 // Converts a raw `bets` row (snake_case, legs as a JSON string) into the
 // app-facing Bet shape (camelCase, legs parsed into an array).
@@ -71,7 +70,7 @@ function betToRow(bet: Partial<InsertBet>): Record<string, unknown> {
   return row;
 }
 
-// ── API functions (mirror server routes exactly) ──
+// ── API functions ──
 
 // Fetch every bet that hasn't been deleted, newest event date (then id) first.
 export async function getBets(): Promise<Bet[]> {

@@ -15,14 +15,6 @@
   --card: 0 0% 100%;
   --card-foreground: 222 47% 11%;
   --card-border: 214 18% 91%;
-  --sidebar: 214 20% 95%;
-  --sidebar-foreground: 222 47% 11%;
-  --sidebar-border: 214 16% 89%;
-  --sidebar-primary: 168 76% 28%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 214 16% 89%;
-  --sidebar-accent-foreground: 222 47% 11%;
-  --sidebar-ring: 168 76% 28%;
   --popover: 0 0% 100%;
   --popover-foreground: 222 47% 11%;
   --popover-border: 214 16% 90%;
@@ -57,18 +49,6 @@
   --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
-
-  /* Fallback for older browsers */
-  --sidebar-primary-border: hsl(var(--sidebar-primary));
-  --sidebar-primary-border: hsl(
-    from hsl(var(--sidebar-primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha
-  );
-
-  /* Fallback for older browsers */
-  --sidebar-accent-border: hsl(var(--sidebar-accent));
-  --sidebar-accent-border: hsl(
-    from hsl(var(--sidebar-accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha
-  );
 
   /* Fallback for older browsers */
   --primary-border: hsl(var(--primary));
@@ -113,14 +93,6 @@
   --card: 222 40% 10%;
   --card-foreground: 210 20% 92%;
   --card-border: 217 24% 16%;
-  --sidebar: 222 44% 8%;
-  --sidebar-foreground: 210 20% 92%;
-  --sidebar-border: 217 24% 16%;
-  --sidebar-primary: 162 63% 46%;
-  --sidebar-primary-foreground: 222 47% 7%;
-  --sidebar-accent: 217 24% 18%;
-  --sidebar-accent-foreground: 210 20% 92%;
-  --sidebar-ring: 162 63% 46%;
   --popover: 222 40% 11%;
   --popover-foreground: 210 20% 92%;
   --popover-border: 217 24% 18%;
@@ -149,18 +121,6 @@
   --shadow-lg: 0px 2px 0px 0px hsl(0 0% 0% / 0), 0px 4px 6px -1px hsl(0 0% 0% / 0);
   --shadow-xl: 0px 2px 0px 0px hsl(0 0% 0% / 0), 0px 8px 10px -1px hsl(0 0% 0% / 0);
   --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0);
-
-  /* Fallback for older browsers */
-  --sidebar-primary-border: hsl(var(--sidebar-primary));
-  --sidebar-primary-border: hsl(
-    from hsl(var(--sidebar-primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha
-  );
-
-  /* Fallback for older browsers */
-  --sidebar-accent-border: hsl(var(--sidebar-accent));
-  --sidebar-accent-border: hsl(
-    from hsl(var(--sidebar-accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha
-  );
 
   /* Fallback for older browsers */
   --primary-border: hsl(var(--primary));

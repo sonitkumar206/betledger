@@ -59,28 +59,22 @@ export async function apiRequest(
   } as unknown as Response;
 }
 
-type UnauthorizedBehavior = "returnNull" | "throw"; // legacy option, kept for compatibility
-
-// Builds the query function React Query uses for every useQuery call —
-// resolves the queryKey to one of the loaders in queryDispatch above.
-export const getQueryFn: <T>(options: {
-  on401: UnauthorizedBehavior;
-}) => QueryFunction<T> =
-  ({ on401: _unauthorizedBehavior }) => // 401 handling unused: no auth layer
-  async ({ queryKey }) => {
-    const key = queryKey.join("/"); // rebuild the URL-style key
-    const fn = queryDispatch[key]; // look up its loader
-    if (!fn) {
-      throw new Error(`Unknown query key: ${key}`); // typo-proofing
-    }
-    return await fn(); // load the data
-  };
+// The loader React Query uses for every useQuery call without its own queryFn —
+// resolves the queryKey to one of the functions in queryDispatch above.
+const loadQuery: QueryFunction<any> = async ({ queryKey }) => {
+  const key = queryKey.join("/"); // rebuild the URL-style key
+  const fn = queryDispatch[key]; // look up its loader
+  if (!fn) {
+    throw new Error(`Unknown query key: ${key}`); // typo-proofing
+  }
+  return await fn(); // load the data
+};
 
 // The single shared QueryClient — one cache for the whole app.
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      queryFn: getQueryFn({ on401: "throw" }), // default loader for all queries
+      queryFn: loadQuery, // default loader for all queries
       refetchInterval: false, // no polling by default
       refetchOnWindowFocus: false, // don't refetch when the tab regains focus
       staleTime: Infinity, // data is fresh until a mutation invalidates it

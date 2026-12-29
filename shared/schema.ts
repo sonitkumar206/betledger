@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared domain schema — the single source of truth for what a "bet" is.
-// Used by BOTH the browser client and the Node server, so every field name,
+// Used across the whole browser app, so every field name,
 // enum list, and validation rule lives here once.
 // ─────────────────────────────────────────────────────────────────────────────
 
