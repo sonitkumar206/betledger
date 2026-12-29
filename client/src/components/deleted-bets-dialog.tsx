@@ -48,7 +48,7 @@ export function DeletedBetsDialog({ open, onOpenChange }: { open: boolean; onOpe
         {deleted.map((b) => (
           <div key={b.id} className="flex flex-col gap-2 rounded-md border border-card-border p-3 text-sm" data-testid={`deleted-bet-${b.id}`}>
             <div className="min-w-0">
-              <p className="font-medium break-words">{betTitle(b)}</p>
+              <p className="font-medium wrap-break-word">{betTitle(b)}</p>
               <p className="text-xs text-muted-foreground">{b.bookmaker} · {b.eventDate} · {formatCurrency(b.stake)} · {b.status}</p>
             </div>
             <div className="flex flex-wrap gap-2">

@@ -302,7 +302,7 @@ export function BetFormDialog({ open, onOpenChange, bet, cloneFrom }: BetFormDia
                         setDateOpen(false); // close after picking
                       }
                     }}
-                    initialFocus
+                    autoFocus // focus the selected day when the calendar opens
                   />
                 </PopoverContent>
               </Popover>

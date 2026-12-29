@@ -45,7 +45,7 @@ export function CsvImportDialog({ open, onOpenChange }: { open: boolean; onOpenC
           <DialogTitle className="text-lg">Import bets from CSV</DialogTitle>
           <DialogDescription>Columns recognised: date, bookmaker, stake, odds, selection (use | between legs), status/result, funding, sport.</DialogDescription>
         </DialogHeader>
-        <input type="file" accept=".csv,text/csv" data-testid="input-csv-file" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} />
+        <input className="w-full min-w-0 text-sm" /* stay inside the dialog on phones */ type="file" accept=".csv,text/csv" data-testid="input-csv-file" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} />
         <EditablePreview parsed={parsed} existing={existing} onBets={setFinal} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

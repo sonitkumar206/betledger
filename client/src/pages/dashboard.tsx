@@ -309,9 +309,9 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen flex flex-col bg-background" /* natural page scroll, no clipped height */>
       {/* ── Header ─────────────────────────────────────────────────────── */}
-      <header className="md:sticky top-0 z-20 border-b bg-background/95 backdrop-blur-sm shrink-0" /* sticky only on wide screens; the toolbar can be tall when it wraps */>
+      <header className="md:sticky top-0 z-20 border-b bg-background/95 backdrop-blur-xs shrink-0" /* sticky only on wide screens; the toolbar can be tall when it wraps */>
         {/* Thin gradient accent line above the bar. */}
-        <div className="h-0.5 w-full bg-gradient-to-r from-primary via-[hsl(var(--chart-3))] to-primary/30" />
+        <div className="h-0.5 w-full bg-linear-to-r from-primary via-[hsl(var(--chart-3))] to-primary/30" />
         <div className="flex flex-wrap items-center justify-between px-4 sm:px-6 py-3 gap-3">
           {/* Logo + app name. */}
           <div className="flex items-center gap-2.5 min-w-0">
@@ -483,7 +483,7 @@ export default function Dashboard() {
                       <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
                       <YAxis tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} width={48} />
                       <Tooltip
-                        formatter={(value: number) => formatCurrency(value)}
+                        formatter={(value) => formatCurrency(Number(value))} // show dollars
                         contentStyle={{
                           background: "hsl(var(--popover))",
                           border: "1px solid hsl(var(--popover-border))",
@@ -573,7 +573,7 @@ export default function Dashboard() {
                         width={90}
                       />
                       <Tooltip
-                        formatter={(value: number) => formatCurrency(value)}
+                        formatter={(value) => formatCurrency(Number(value))} // show dollars
                         contentStyle={{
                           background: "hsl(var(--popover))",
                           border: "1px solid hsl(var(--popover-border))",
@@ -687,7 +687,7 @@ export default function Dashboard() {
                 <span className="text-[10px] leading-none text-muted-foreground mb-1 ml-0.5">From</span>
                 <input
                   type="date"
-                  className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-xs focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
                   value={dateFrom}
                   max={dateTo || undefined} // can't start after the end
                   onChange={(e) => onDateFromChange(e.target.value)}
@@ -699,7 +699,7 @@ export default function Dashboard() {
                 <span className="text-[10px] leading-none text-muted-foreground mb-1 ml-0.5">To</span>
                 <input
                   type="date"
-                  className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="h-9 rounded-md border border-input bg-background px-2.5 text-sm shadow-xs focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
                   value={dateTo}
                   min={dateFrom || undefined} // can't end before the start
                   onChange={(e) => onDateToChange(e.target.value)}
@@ -828,7 +828,7 @@ export default function Dashboard() {
                                 {bet.eventDate}{bet.kickoffTime ? ` · ${formatKickoffTime(bet.kickoffTime)}` : ""}
                               </span>
                               {/* Bet title (name or first leg). */}
-                              <span className="font-medium leading-snug break-words" data-testid={`text-event-${bet.id}`}>
+                              <span className="font-medium leading-snug wrap-break-word" data-testid={`text-event-${bet.id}`}>
                                 {betTitle(bet)}
                               </span>
                               {/* "11-leg Multi / Parlay" hint for multis. */}
@@ -851,7 +851,7 @@ export default function Dashboard() {
                                       className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5"
                                       data-testid={`text-leg-${bet.id}-${i}`}
                                     >
-                                      <span className="text-sm leading-snug break-words min-w-0">
+                                      <span className="text-sm leading-snug wrap-break-word min-w-0">
                                         {bet.legs.length > 1 && (
                                           <span className="text-muted-foreground tabular-nums">{i + 1}. </span>
                                         )}
@@ -1023,7 +1023,7 @@ export default function Dashboard() {
             <Label htmlFor="importText" className="text-xs">Bet details (optional)</Label>
             <textarea
               id="importText"
-              className="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="flex min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring"
               placeholder="e.g. $20 multi: Penrith to win @ 1.85, Cleary anytime tryscorer @ 2.10, Sat 7:35pm"
               value={importText}
               onChange={(e) => setImportText(e.target.value)}

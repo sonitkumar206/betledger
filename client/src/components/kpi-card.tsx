@@ -18,7 +18,7 @@ export function KpiCard({ label, value, icon: Icon, tone = "default", sub, testI
   return (
     // The card shell gets a test id so tests can target specific KPI tiles.
     <Card
-      className="border-card-border relative overflow-hidden transition-shadow hover:shadow-sm"
+      className="border-card-border relative overflow-hidden transition-shadow hover:shadow-xs"
       data-testid={testId}
     >
       {/* Thin accent bar across the top — green/red/primary by tone. */}

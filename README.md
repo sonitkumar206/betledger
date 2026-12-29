@@ -1,7 +1,7 @@
 # Bet Ledger
 
 Multi-bookmaker bet tracker: KPIs, P&L by period/bookmaker, historic monthly totals,
-slip import queue, and Excel/PDF export. React + Vite + Tailwind + shadcn/ui frontend
+slip import queue, and Excel/PDF export. React 19 + Vite 8 + Tailwind 4 + shadcn/ui frontend
 talking directly to Supabase (no custom server).
 
 ## Features
