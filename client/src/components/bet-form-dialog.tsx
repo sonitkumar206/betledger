@@ -38,6 +38,7 @@ import {
 import type { Bet, BetLeg, InsertBet } from "@shared/schema"; // domain types
 import { useMutation, useQueryClient } from "@tanstack/react-query"; // server-state writes
 import { apiRequest } from "@/lib/queryClient"; // Supabase-routed request helper
+import { restoreBetFields, toastWithUndo } from "@/lib/undo"; // undo an edit
 import { useToast } from "@/hooks/use-toast"; // notifications
 import { Plus, X, CalendarIcon } from "lucide-react"; // icons
 import { calcTotalOddsFromLegs, displayReturn, formatCurrency, toTimeInputValue } from "@/lib/bet-utils"; // calculations
@@ -165,7 +166,8 @@ export function BetFormDialog({ open, onOpenChange, bet, cloneFrom }: BetFormDia
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/bets"] }); // refresh the list
-      toast({ title: bet ? "Bet updated" : "Bet added" }); // confirm
+      if (bet) toastWithUndo("Bet updated", () => restoreBetFields(bet)); // edits can be undone
+      else toast({ title: "Bet added" }); // confirm
       onOpenChange(false); // close the dialog
     },
     onError: (err: Error) => {

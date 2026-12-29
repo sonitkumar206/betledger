@@ -73,11 +73,12 @@ function betToRow(bet: Partial<InsertBet>): Record<string, unknown> {
 
 // ── API functions (mirror server routes exactly) ──
 
-// Fetch every bet, newest event date (then id) first.
+// Fetch every bet that hasn't been deleted, newest event date (then id) first.
 export async function getBets(): Promise<Bet[]> {
   const { data, error } = await supabase
     .from("bets") // the bets table
     .select("*") // all columns
+    .is("deleted_at", null) // leave out Recently deleted
     .order("event_date", { ascending: false }) // newest events first
     .order("id", { ascending: false }); // tie-break by id
   if (error) throw error; // let React Query surface the failure
@@ -122,11 +123,36 @@ export async function updateBet(id: number, data: unknown): Promise<Bet> {
   return rowToBet(result);
 }
 
-// Delete a bet by id; throws when the id doesn't exist.
+// Moves a bet to Recently deleted (it can be restored); throws when the id doesn't exist.
 export async function deleteBet(id: number): Promise<void> {
-  const { data, error } = await supabase.from("bets").delete().eq("id", id).select();
+  const { data, error } = await supabase.from("bets").update({ deleted_at: new Date().toISOString() }).eq("id", id).select();
   if (error) throw error;
-  if (!data || data.length === 0) throw new Error("Bet not found"); // nothing deleted
+  if (!data || data.length === 0) throw new Error("Bet not found"); // nothing matched
+}
+
+// Lists Recently deleted bets, latest deletion first.
+export async function getDeletedBets(): Promise<Bet[]> {
+  const { data, error } = await supabase
+    .from("bets")
+    .select("*")
+    .not("deleted_at", "is", null) // deleted ones only
+    .order("deleted_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map(rowToBet);
+}
+
+// Brings a deleted bet back into the ledger.
+export async function restoreBet(id: number): Promise<void> {
+  const { data, error } = await supabase.from("bets").update({ deleted_at: null }).eq("id", id).select();
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error("Bet not found"); // removed for good elsewhere
+}
+
+// Permanently removes a bet, but only if it is already in Recently deleted.
+export async function purgeBet(id: number): Promise<void> {
+  const { data, error } = await supabase.from("bets").delete().eq("id", id).not("deleted_at", "is", null).select();
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error("Bet not found in Recently deleted");
 }
 
 // Fetch all monthly baselines ordered by month.

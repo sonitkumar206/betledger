@@ -8,6 +8,7 @@ talking directly to Supabase (no custom server).
 - Add bets manually, in bulk from pasted text, or from a CSV file (previews are editable; duplicates are flagged).
 - Slip import queue with a "Process queue" button (text parsed locally, screenshots read with in-browser OCR).
 - Bulk settle, bonus bet tracker, exposure warning, category/funding stats, closing-line value.
+- Undo for settling, cash-outs, edits and deletes, plus a Recently deleted list (soft delete via `bets.deleted_at`).
 - No paid models or external APIs; all data lives in Supabase.
 
 ## Run

@@ -62,7 +62,9 @@ import { BackupDialog } from "@/components/backup-dialog"; // backup / restore
 import { CashOutDialog } from "@/components/cash-out-dialog"; // bulk cash-out amounts
 import { StartingSoon } from "@/components/starting-soon"; // kick-off reminders
 import { InsightsPanel } from "@/components/insights-panel"; // exposure + breakdowns + CLV
-import { updateBet } from "@/lib/api"; // used by bulk settle
+import { restoreBet, updateBet } from "@/lib/api"; // used by settle + undo delete
+import { restoreResults, toastWithUndo } from "@/lib/undo"; // Undo button on toasts
+import { DeletedBetsDialog } from "@/components/deleted-bets-dialog"; // Recently deleted list
 import { ProcessQueueDialog } from "@/components/process-queue-dialog"; // process queued slips in-app
 import { Checkbox } from "@/components/ui/checkbox"; // "multiple bets" toggle
 import { apiRequest } from "@/lib/queryClient"; // Supabase-routed request helper
@@ -141,6 +143,7 @@ export default function Dashboard() {
   const [queueOpen, setQueueOpen] = useState(false); // process-queue dialog open
   const [csvOpen, setCsvOpen] = useState(false); // CSV import dialog open
   const [backupOpen, setBackupOpen] = useState(false); // backup dialog open
+  const [deletedOpen, setDeletedOpen] = useState(false); // Recently deleted dialog open
   const [cashOutOpen, setCashOutOpen] = useState(false); // bulk cash-out dialog open
   const [bonusOpen, setBonusOpen] = useState(false); // bonus tracker dialog open
   const [selected, setSelected] = useState<Set<number>>(new Set()); // bet ids ticked for bulk settle
@@ -194,9 +197,10 @@ export default function Dashboard() {
 
   // Sets the same status on every ticked bet, then refreshes the list.
   async function settleSelected(status: "Won" | "Lost" | "Void / Cancelled" | "Pending") {
+    const before = allBets.filter((b) => selected.has(b.id)); // results before the change, for Undo
     try {
       await Promise.all(Array.from(selected).map((id) => updateBet(id, { status }))); // update all in parallel
-      toast({ title: `${selected.size} bet${selected.size === 1 ? "" : "s"} marked ${status}` });
+      toastWithUndo(`${selected.size} bet${selected.size === 1 ? "" : "s"} marked ${status}`, () => restoreResults(before));
       setSelected(new Set()); // clear the selection
     } catch (err) {
       toast({ title: "Bulk update failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
@@ -207,9 +211,10 @@ export default function Dashboard() {
 
   // Marks every selected bet Cashed Out with its own payout.
   async function cashOutSelected(amounts: Record<number, number>) {
+    const before = allBets.filter((b) => b.id in amounts); // results before the change, for Undo
     try {
       await Promise.all(Object.entries(amounts).map(([id, amt]) => updateBet(Number(id), { status: "Cashed Out", cashOutAmount: amt })));
-      toast({ title: `${Object.keys(amounts).length} bets cashed out` });
+      toastWithUndo(`${before.length} bet${before.length === 1 ? "" : "s"} cashed out`, () => restoreResults(before));
       setSelected(new Set());
     } catch (err) {
       toast({ title: "Cash-out failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
@@ -220,8 +225,10 @@ export default function Dashboard() {
 
   // One-tap settle for a single bet from its table row.
   async function quickSettle(id: number, status: "Won" | "Lost" | "Void / Cancelled") {
+    const before = allBets.filter((b) => b.id === id); // result before the change, for Undo
     try {
       await updateBet(id, { status });
+      toastWithUndo(`Bet marked ${status}`, () => restoreResults(before));
     } catch (err) {
       toast({ title: "Update failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
     } finally {
@@ -257,13 +264,18 @@ export default function Dashboard() {
     },
   });
 
-  // Deletes a bet (after confirmation).
+  // Moves a bet to Recently deleted (after confirmation).
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => apiRequest("DELETE", `/api/bets/${id}`),
-    onSuccess: () => {
+    onSuccess: (_res, id) => {
       queryClient.invalidateQueries({ queryKey: ["/api/bets"] }); // refresh the table
-      toast({ title: "Bet deleted" }); // confirm
+      queryClient.invalidateQueries({ queryKey: ["deleted-bets"] }); // show it in Recently deleted straight away
+      toastWithUndo("Bet deleted", () => restoreBet(id)); // one-tap way back
+      setSelected((prev) => new Set(Array.from(prev).filter((x) => x !== id))); // untick it so bulk settle skips it
       setDeleteId(null); // close the confirm dialog
+    },
+    onError: (err: Error) => {
+      toast({ title: "Couldn't delete bet", description: err.message, variant: "destructive" }); // show why
     },
   });
 
@@ -724,6 +736,11 @@ export default function Dashboard() {
               <Download className="h-3.5 w-3.5 sm:mr-1.5" />
               <span className="hidden sm:inline">Download</span>
             </Button>
+            {/* Opens the list of deleted bets that can be restored. */}
+            <Button variant="outline" size="sm" className="h-9" onClick={() => setDeletedOpen(true)} data-testid="button-deleted-bets">
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Recently deleted
+            </Button>
             {/* Live count of bets matching the filters. */}
             <span className="text-xs text-muted-foreground ml-1" data-testid="text-filtered-count">
               {filtered.length} bet{filtered.length === 1 ? "" : "s"}
@@ -967,6 +984,7 @@ export default function Dashboard() {
       />
       <BulkAddDialog open={bulkOpen} onOpenChange={setBulkOpen} />
       <ProcessQueueDialog open={queueOpen} onOpenChange={setQueueOpen} />
+      <DeletedBetsDialog open={deletedOpen} onOpenChange={setDeletedOpen} />
       <BackupDialog open={backupOpen} onOpenChange={setBackupOpen} />
       <CashOutDialog bets={(bets ?? []).filter((b) => selected.has(b.id))} open={cashOutOpen} onOpenChange={setCashOutOpen} onSave={cashOutSelected} />
       <CsvImportDialog open={csvOpen} onOpenChange={setCsvOpen} />
@@ -1140,7 +1158,7 @@ export default function Dashboard() {
         <AlertDialogContent data-testid="dialog-confirm-delete">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this bet?</AlertDialogTitle>
-            <AlertDialogDescription>This can't be undone.</AlertDialogDescription>
+            <AlertDialogDescription>You can restore it later from Recently deleted.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
